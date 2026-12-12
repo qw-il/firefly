@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<section class="hero" id="hero" hidden>
+  <div class="hero-bg" id="heroBg"></div>
+  <div class="hero-body">
+    <div class="kicker" id="heroKicker">Featured</div>
+    <h1 id="heroTitle"></h1>
+    <div class="meta" id="heroMeta"></div>
+    <p id="heroText"></p>
+    <div class="actions">
+      <a class="btn primary play-btn" id="heroPlay">▶ Play</a>
+      <a class="btn play-btn" id="heroMore">More info</a>
+    </div>
+  </div>
+</section>
+<main>
+  <div id="rows"></div>
+  <section class="section" id="all">
+    <div class="section-head"><h2 id="allTitle">All movies</h2><span class="muted small" id="count"></span></div>
+    <div class="toolbar">
+      <div class="chips" id="genres"></div>
+      <div class="spacer"></div>
+      <select id="filter" aria-label="Show">
+        <option value="">All</option><option value="unwatched">Not watched</option><option value="watched">Watched</option><option value="list">My List</option><option value="unmatched">Missing details</option>
+      </select>
+      <select id="sort" aria-label="Sort">
+        <option value="added">Recently added</option><option value="title">Title</option><option value="year">Newest</option><option value="oldest">Oldest</option><option value="rating">Top rated</option><option value="runtime">Shortest</option>
+      </select>
+      <button class="primary" id="addBtn">＋ Add movies</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+  <div class="empty" id="empty" hidden>
+    <h2>Your cinema is empty</h2>
+    <p>Add movies by uploading them, or ask an admin to point Firefly at a folder of films.</p>
+    <button class="primary play-btn" id="emptyAdd">＋ Add movies</button>
+  </div>
+</main>
+<script src="/static/app.js"></script>
+<script>
+(async () => {
+  const { me, search } = await topbar(new URLSearchParams(location.search).get('view') === 'list' ? 'list' : 'home');
+  const params = new URLSearchParams(location.search);
+  let state = { q: params.get('q') || '', genre: params.get('genre') || '', sort: localStorage.ffSort || 'added', filter: params.get('view') === 'list' ? 'list' : '' };
+  let movies = [], genres = [];
+  $('#sort').value = state.sort;
+  $('#filter').value = state.filter;
+
+  async function load() {
+    ({ movies, genres } = await api('GET', '/api/movies'));
+    render();
+  }
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  function matches(m, q) {
+    const hay = norm([m.title, m.year, ...(m.genres || []), ...(m.directors || []), ...(m.castNames || []), ...(m.tags || []), m.collection && m.collection.name].join(' '));
+    return norm(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  }
+  function sorted(list) {
+    const by = {
+      added: (a, b) => (b.addedAt || '').localeCompare(a.addedAt || ''),
+      title: (a, b) => a.sortTitle.localeCompare(b.sortTitle),
+      year: (a, b) => (b.year || 0) - (a.year || 0),
+      oldest: (a, b) => (a.year || 9999) - (b.year || 9999),
+      rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+      runtime: (a, b) => (a.runtime || a.duration / 60 || 999) - (b.runtime || b.duration / 60 || 999),
+    }[state.sort];
+    return [...list].sort(by);
+  }
+  function row(title, list, opts = {}) {
+    if (!list.length) return null;
+    return el('section', { class: 'section' },
+      el('div', { class: 'section-head' }, el('h2', { text: title }), opts.note ? el('span', { class: 'muted small', text: opts.note }) : null),
+      el('div', { class: 'row' + (opts.wide ? ' wide' : '') }, list.map((m) => movieCard(m, opts))));
+  }
+  function hero(list) {
+    const pool = list.filter((m) => m.backdrop && m.overview);
+    const h = $('#hero');
+    if (!pool.length || state.q || state.filter === 'list') { h.hidden = true; return; }
+    const day = Math.floor(Date.now() / 36e5); // a different film every hour
+    const m = pool[day % pool.length];
+    h.hidden = false;
+    const bg = $('#heroBg');
+    bg.classList.remove('in');
+    const img = new Image();
+    img.onload = () => { bg.style.backgroundImage = `url("${m.backdrop}")`; bg.classList.add('in'); };
+    img.src = m.backdrop;
+    $('#heroTitle').textContent = m.title;
+    $('#heroMeta').textContent = [m.year, runtimeOf(m), m.genres.slice(0, 3).join(', '), m.rating ? '★ ' + m.rating.toFixed(1) : ''].filter(Boolean).join('  ·  ');
+    $('#heroText').textContent = m.tagline && m.overview.length > 300 ? m.tagline : m.overview;
+    $('#heroKicker').textContent = m.progress ? 'Continue watching' : m.inList ? 'From your list' : 'Tonight’s pick';
+    $('#heroPlay').href = '/watch/' + m.id;
+    $('#heroPlay').textContent = m.progress ? '▶ Resume' : '▶ Play';
+    $('#heroMore').href = '/movie/' + m.id;
+  }
+  function render() {
+    const has = movies.length > 0;
+    $('#empty').hidden = has;
+    $('#all').hidden = !has;
+    const rows = $('#rows');
+    rows.replaceChildren();
+    if (!has) { $('#hero').hidden = true; return; }
+    const browsing = !state.q && !state.genre && !state.filter;
+    hero(movies);
+    if (browsing) {
+      const cont = movies.filter((m) => m.progress).sort((a, b) => b.progress.at - a.progress.at);
+      const list = movies.filter((m) => m.inList);
+      const recent = [...movies].sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || '')).slice(0, 18);
+      const top = movies.filter((m) => m.rating >= 7.5).sort((a, b) => b.rating - a.rating).slice(0, 18);
+      rows.append(...[
+        row('Continue watching', cont, { wide: true }),
+        row('My List', list),
+        row('Recently added', recent),
+        top.length >= 4 ? row('Highly rated', top) : null,
+      ].filter(Boolean));
+      // a couple of genre rows, the biggest genres first
+      const counts = genres.map((g) => [g, movies.filter((m) => m.genres.includes(g))]).filter(([, l]) => l.length >= 4).sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+      for (const [g, l] of counts) rows.append(row(g, l.sort(() => Math.random() - 0.5).slice(0, 18)));
+    }
+    // genre chips
+    $('#genres').replaceChildren(...['', ...genres].map((g) => el('button', { class: 'chip' + (state.genre === g ? ' on' : ''), text: g || 'All genres',
+      onclick: () => { state.genre = g; sync(); render(); } })));
+    let list = movies;
+    if (state.q) list = list.filter((m) => matches(m, state.q));
+    if (state.genre) list = list.filter((m) => m.genres.includes(state.genre));
+    if (state.filter === 'watched') list = list.filter((m) => m.watched);
+    if (state.filter === 'unwatched') list = list.filter((m) => !m.watched);
+    if (state.filter === 'list') list = movies.filter((m) => m.inList).filter((m) => !state.q || matches(m, state.q));
+    if (state.filter === 'unmatched') list = list.filter((m) => !m.matched);
+    $('#allTitle').textContent = state.q ? `Results for “${state.q}”` : state.filter === 'list' ? 'My List' : state.genre || 'All movies';
+    $('#count').textContent = list.length + (list.length === 1 ? ' film' : ' films');
+    $('#grid').replaceChildren(...sorted(list).map((m) => movieCard(m)));
+    if (!list.length) $('#grid').append(el('p', { class: 'muted', text: state.filter === 'list' ? 'Nothing on your list yet. Press “＋ My List” on any movie to save it for later.' : 'Nothing matches.' }));
+  }
+  function sync() {
+    const p = new URLSearchParams();
+    if (state.q) p.set('q', state.q);
+    if (state.genre) p.set('genre', state.genre);
+    if (state.filter === 'list') p.set('view', 'list');
+    history.replaceState(null, '', '/' + (p.toString() ? '?' + p : ''));
+  }
+  search.addEventListener('input', () => { state.q = search.value.trim(); sync(); render(); if (state.q) $('#all').scrollIntoView({ block: 'start' }); });
+  $('#sort').onchange = (e) => { state.sort = localStorage.ffSort = e.target.value; render(); };
+  $('#filter').onchange = (e) => { state.filter = e.target.value; sync(); render(); };
+  const add = () => openUploader(load);
+  $('#addBtn').onclick = add;
+  $('#emptyAdd').onclick = add;
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer.files.length && !$('dialog[open]')) { e.preventDefault(); openUploader(load).add(e.dataTransfer.files); } });
+  await load();
+  if (state.q || state.filter) $('#all').scrollIntoView({ block: 'start' });
+  // films still being matched fill in by themselves
+  setInterval(() => { if (!document.hidden && me.tmdb && movies.some((m) => !m.matched && !m.unmatched)) load(); }, 8000);
+})();
+</script>
+</body>
+</html>

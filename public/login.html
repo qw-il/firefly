@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="auth">
+  <div class="box">
+    <img class="logo" src="/static/logo.svg" alt="">
+    <h1 id="heading">Firefly</h1>
+    <p class="muted" style="text-align:center;margin:0" id="lede">Your movie night, at home.</p>
+    <form id="form">
+      <div id="setupWrap" hidden>
+        <p class="small muted">Welcome! Enter the setup code shown in the Firefly server window. The account you create becomes the <b>admin</b>.</p>
+        <label for="setup">Setup code</label>
+        <input id="setup" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXX-XXXX">
+      </div>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" required autocapitalize="off" spellcheck="false">
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="confirmWrap" hidden>
+        <label for="confirm">Password again</label>
+        <input id="confirm" type="password" autocomplete="new-password">
+      </div>
+      <button type="submit" class="primary" id="submit">Sign in</button>
+      <p class="error" id="error" role="alert"></p>
+      <p class="small muted" style="text-align:center" id="switchWrap" hidden><span id="switchText">No account?</span> <a href="#" id="switchLink">Create one</a></p>
+    </form>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const next = new URLSearchParams(location.search).get('next');
+const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+let mode = 'login';
+function setMode(m) {
+  mode = m;
+  const signup = m === 'signup';
+  $('submit').textContent = signup ? 'Create account' : 'Sign in';
+  $('confirmWrap').hidden = !signup;
+  $('confirm').required = signup;
+  $('password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('switchText').textContent = signup ? 'Already have an account?' : 'No account?';
+  $('switchLink').textContent = signup ? 'Sign in' : 'Create one';
+  $('error').textContent = '';
+}
+$('switchLink').onclick = (e) => { e.preventDefault(); setMode(mode === 'login' ? 'signup' : 'login'); };
+fetch('/api/auth-info').then((r) => r.json()).then((info) => {
+  if (info.needsSetup) { $('setupWrap').hidden = false; $('setup').required = true; $('lede').textContent = 'Set up your movie hub'; setMode('signup'); $('setup').focus(); }
+  else { $('switchWrap').hidden = !info.allowSignup; $('username').focus(); }
+});
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  if (mode === 'signup' && $('password').value !== $('confirm').value) { $('error').textContent = 'The passwords don’t match'; return; }
+  $('submit').disabled = true;
+  try {
+    const res = await fetch(mode === 'signup' ? '/api/signup' : '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('username').value.trim(), password: $('password').value, setupCode: $('setup').value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    location.href = safeNext;
+  } catch (err) { $('error').textContent = err.message; }
+  finally { $('submit').disabled = false; }
+};
+</script>
+</body>
+</html>

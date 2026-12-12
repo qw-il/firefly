@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="backdrop" id="backdrop"></div>
+<main id="main"></main>
+<script src="/static/app.js"></script>
+<script>
+(async () => {
+  await topbar('');
+  const id = location.pathname.split('/').pop();
+  let data;
+  async function load() {
+    try { data = await api('GET', '/api/movies/' + id); }
+    catch (e) { $('#main').replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Movie not found' }), el('a', { href: '/', text: 'Back to the library' }))); return; }
+    render();
+  }
+
+  function render() {
+    const m = data.movie;
+    document.title = m.title + (m.year ? ` (${m.year})` : '') + ' · Firefly';
+    const bd = $('#backdrop');
+    if (m.backdrop) { const i = new Image(); i.onload = () => { bd.style.backgroundImage = `url("${m.backdrop}")`; bd.classList.add('in'); }; i.src = m.backdrop; }
+    const cert = m.certification ? el('span', { class: 'cert', text: m.certification }) : null;
+    const facts = el('div', { class: 'facts' },
+      m.year ? el('span', { text: m.year }) : null, cert,
+      runtimeOf(m) ? el('span', { text: runtimeOf(m) }) : null,
+      quality(m.height) ? el('span', { class: 'cert', text: quality(m.height) }) : null,
+      m.rating ? el('span', { class: 'star', text: '★ ' + m.rating.toFixed(1) }) : null,
+      m.genres.length ? el('span', {}, m.genres.map((g, i) => [i ? ', ' : '', el('a', { href: '/?genre=' + encodeURIComponent(g), text: g })])) : null);
+
+    const resume = m.progress && m.progress.t > 30;
+    const listBtn = el('button', { class: 'play-btn', text: m.inList ? '✓ On My List' : '＋ My List', onclick: async () => {
+      const r = await api('PUT', `/api/movies/${m.id}/list`, { on: !m.inList }); m.inList = r.inList;
+      listBtn.textContent = m.inList ? '✓ On My List' : '＋ My List'; toast(m.inList ? 'Added to My List' : 'Removed from My List');
+    } });
+    const watchedBtn = el('button', { class: 'play-btn', text: m.watched ? '✓ Watched' : 'Mark watched', onclick: async () => {
+      const r = await api('PUT', `/api/movies/${m.id}/watched`, { on: !m.watched }); m.watched = r.watched;
+      if (m.watched) m.progress = null; render();
+    } });
+    const actions = el('div', { class: 'actions' },
+      el('a', { class: 'btn primary play-btn', href: `/watch/${m.id}`, text: resume ? `▶ Resume from ${fmtTime(m.progress.t)}` : '▶ Play' }),
+      resume ? el('a', { class: 'btn play-btn', href: `/watch/${m.id}?t=0`, text: 'Start over' }) : null,
+      listBtn, watchedBtn,
+      m.trailer ? el('a', { class: 'btn play-btn', href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.trailer), target: '_blank', rel: 'noopener noreferrer', text: 'Trailer ↗' }) : null);
+
+    const credits = el('dl', { class: 'credits-line' });
+    const addCredit = (label, names, link = true) => {
+      if (!names || !names.length) return;
+      credits.append(el('dt', { text: label }), el('dd', {}, names.map((n, i) => [i ? ', ' : '', link ? el('a', { href: personUrl(n), text: n }) : n])));
+    };
+    addCredit(m.directors.length > 1 ? 'Directors' : 'Director', m.directors);
+    addCredit('Writers', m.writers);
+    addCredit('Starring', m.cast.slice(0, 4).map((c) => c.name));
+    addCredit('Studio', m.studios, false);
+    addCredit('Country', m.countries, false);
+    if (m.tags.length) credits.append(el('dt', { text: 'Tags' }), el('dd', {}, m.tags.map((t, i) => [i ? ', ' : '', el('a', { href: '/?q=' + encodeURIComponent(t), text: t })])));
+
+    const head = el('section', { class: 'movie-head' },
+      posterBox(m),
+      el('div', {},
+        el('h1', { text: m.title }),
+        m.originalTitle ? el('div', { class: 'orig', text: m.originalTitle }) : null,
+        facts,
+        m.tagline ? el('div', { class: 'tagline', text: m.tagline }) : null,
+        el('p', { class: 'overview', text: m.overview || (m.matched ? '' : 'No details yet. ' + (m.canEdit ? 'Use “Find on TMDB” below to fill in the poster, plot and cast.' : '')) }),
+        credits, actions));
+
+    const sections = [head];
+    const people = [...m.directorsFull.map((p) => ({ ...p, role: 'Director' })), ...m.cast.map((c) => ({ ...c, role: c.character }))];
+    if (people.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'Cast & crew' })),
+      el('div', { class: 'people-row' }, people.slice(0, 30).map((p) => personCard(p, p.role)))));
+    if (data.collection.length > 1) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: m.collection.name })),
+      el('div', { class: 'row' }, data.collection.map((x) => movieCard(x)))));
+    if (data.similar.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'More like this' })),
+      el('div', { class: 'row' }, data.similar.map((x) => movieCard(x)))));
+    sections.push(details(m));
+    $('#main').replaceChildren(...sections);
+  }
+
+  function details(m) {
+    const f = m.file;
+    const info = el('dl', { class: 'file-info' });
+    const add = (k, v) => { if (v) info.append(el('dt', { text: k }), el('dd', { text: v })); };
+    add('File', f.name);
+    add('Size', fmtBytes(f.size));
+    add('Picture', f.width ? `${f.width} × ${f.height}${f.vcodec ? ' · ' + f.vcodec : ''}` : '');
+    add('Sound', f.acodec);
+    add('Subtitles', m.subtitles.map((s) => s.label).join(', ') || 'None');
+    add('Playback', f.browserCopy ? 'Browser-ready copy' : f.copying ? 'Making a browser-ready copy…' : f.needsCopy ? 'May not play in every browser (install ffmpeg on the server for a playable copy)' : 'Plays directly');
+    add('Source', f.fromFolder ? 'Library folder' : 'Uploaded');
+    const links = el('div', { class: 'inline', style: 'margin-top:14px' },
+      el('a', { class: 'btn', href: `/media/${m.id}/download`, text: 'Download' }),
+      m.tmdbId ? el('a', { class: 'btn', href: `https://www.themoviedb.org/movie/${m.tmdbId}`, target: '_blank', rel: 'noopener noreferrer', text: 'TMDB ↗' }) : null,
+      m.imdbId ? el('a', { class: 'btn', href: `https://www.imdb.com/title/${encodeURIComponent(m.imdbId)}/`, target: '_blank', rel: 'noopener noreferrer', text: 'IMDb ↗' }) : null);
+    const manage = m.canEdit ? el('div', { class: 'inline', style: 'margin-top:12px' },
+      el('button', { text: m.matched ? 'Wrong movie? Find on TMDB' : 'Find on TMDB', onclick: () => matchDialog(m) }),
+      el('button', { text: 'Edit details', onclick: () => editDialog(m) }),
+      el('button', { text: 'Change poster', onclick: () => pickFile('image/*', async (file) => { data.movie = (await api('POST', `/api/movies/${m.id}/poster`, file)).movie; render(); toast('Poster changed'); }) }),
+      el('button', { text: '＋ Subtitles', onclick: () => pickFile('.srt,.vtt,.ass,.ssa', async (file) => {
+        data.movie = (await api('POST', `/api/movies/${m.id}/subtitles?filename=${encodeURIComponent(file.name)}`, file)).movie; render(); toast('Subtitles added');
+      }, true) }),
+      el('button', { class: 'danger', text: f.fromFolder ? 'Remove from library' : 'Delete', onclick: async () => {
+        if (!confirm(f.fromFolder ? 'Remove this movie from Firefly? The file stays in its folder.' : 'Delete this movie and its file? This can’t be undone.')) return;
+        await api('DELETE', '/api/movies/' + m.id); location.href = '/';
+      } })) : null;
+    const subs = m.canEdit && m.subtitles.length ? el('div', { class: 'inline small', style: 'margin-top:12px' }, el('span', { class: 'muted', text: 'Subtitle tracks:' }),
+      m.subtitles.map((s) => el('span', { class: 'chip' }, s.label, ' ', el('a', { href: '#', 'aria-label': 'Remove ' + s.label, text: '✕', onclick: async (e) => {
+        e.preventDefault();
+        if (!confirm(`Remove the ${s.label} subtitles?`)) return;
+        data.movie = (await api('DELETE', `/api/movies/${m.id}/subtitles/${s.id}`)).movie; render();
+      } })))) : null;
+    return el('section', { class: 'section panel' }, el('h2', { style: 'font-size:17px;margin-bottom:12px', text: 'Details' }), info, links, manage, subs);
+  }
+
+  function pickFile(accept, fn, multiple = false) {
+    const i = el('input', { type: 'file', accept, multiple });
+    i.onchange = async () => { for (const f of i.files) { try { await fn(f); } catch (e) { toast(e.message, 5000); } } };
+    i.click();
+  }
+
+  function matchDialog(m) {
+    const q = el('input', { type: 'search', value: m.title, placeholder: 'Title' });
+    const y = el('input', { type: 'number', value: m.year || '', placeholder: 'Year', style: 'max-width:100px' });
+    const results = el('div', { class: 'results' });
+    const err = el('div', { class: 'error' });
+    const go = async () => {
+      err.textContent = ''; results.replaceChildren(el('p', { class: 'muted', text: 'Searching…' }));
+      try {
+        const r = await api('GET', `/api/tmdb/search?q=${encodeURIComponent(q.value)}&year=${encodeURIComponent(y.value)}`);
+        results.replaceChildren(...r.results.map((x) => el('button', { class: 'result', onclick: async () => {
+          results.replaceChildren(el('p', { class: 'muted', text: `Getting ${x.title}…` }));
+          try { data.movie = (await api('POST', `/api/movies/${m.id}/match`, { tmdbId: x.tmdbId })).movie; d.close(); load(); toast('Details filled in'); }
+          catch (e) { err.textContent = e.message; }
+        } }, x.posterUrl ? el('img', { src: x.posterUrl, alt: '' }) : el('div', { class: 'noimg' }),
+          el('div', {}, el('b', { text: x.title + (x.year ? ` (${x.year})` : '') }), el('p', { text: x.overview })))));
+        if (!r.results.length) results.replaceChildren(el('p', { class: 'muted', text: 'Nothing found. Try a shorter title or no year.' }));
+      } catch (e) { results.replaceChildren(); err.textContent = e.message; }
+    };
+    const d = el('dialog', {}, el('h2', { text: 'Find on TMDB' }), el('p', { class: 'muted small', text: 'Pick the right film to fill in its poster, plot, genres and cast.' }),
+      el('form', { class: 'inline', onsubmit: (e) => { e.preventDefault(); go(); } }, q, y, el('button', { class: 'primary', text: 'Search' })),
+      err, results, el('div', { class: 'foot' }, el('button', { text: 'Close', onclick: () => d.close() })));
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal(); go();
+  }
+
+  function editDialog(m) {
+    const f = (label, name, value, tag = 'input', extra = {}) => [el('label', { text: label }), el(tag, { name, value: value == null ? '' : value, ...extra }, tag === 'textarea' ? value || '' : null)];
+    const form = el('form', {},
+      ...f('Title', 'title', m.title, 'input', { required: true }),
+      ...f('Year', 'year', m.year || '', 'input', { type: 'number', min: 1888, max: 2100 }),
+      ...f('Tagline', 'tagline', m.tagline),
+      ...f('Plot', 'overview', m.overview, 'textarea', { rows: 5 }),
+      ...f('Genres (comma separated)', 'genres', m.genres.join(', ')),
+      ...f('Directors', 'directors', m.directors.join(', ')),
+      ...f('Cast, in billing order', 'cast', m.cast.map((c) => c.name).join(', '), 'textarea', { rows: 3 }),
+      ...f('Tags', 'tags', m.tags.join(', ')),
+      el('div', { class: 'error' }),
+      el('div', { class: 'foot' }, el('button', { type: 'button', text: 'Cancel', onclick: () => d.close() }), el('button', { class: 'primary', text: 'Save' })));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(form));
+      try { data.movie = (await api('PATCH', '/api/movies/' + m.id, v)).movie; d.close(); render(); toast('Saved'); }
+      catch (err) { $('.error', form).textContent = err.message; }
+    };
+    const d = el('dialog', {}, el('h2', { text: 'Edit details' }), form);
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
+  }
+
+  await load();
+})();
+</script>
+</body>
+</html>

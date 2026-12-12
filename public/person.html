@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main id="main"></main>
+<script src="/static/app.js"></script>
+<script>
+(async () => {
+  await topbar('people');
+  const name = new URLSearchParams(location.search).get('name') || '';
+  let data;
+  try { data = await api('GET', '/api/person?name=' + encodeURIComponent(name)); }
+  catch (e) { $('#main').replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Nobody by that name' }), el('a', { href: '/people', text: 'All people' }))); return; }
+  const p = data.person;
+  document.title = p.name + ' · Firefly';
+  const fmtDate = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '');
+  const age = (from, to) => { if (!from) return ''; const a = new Date(from), b = to ? new Date(to) : new Date(); let y = b.getFullYear() - a.getFullYear(); if (b < new Date(b.getFullYear(), a.getMonth(), a.getDate())) y--; return y; };
+  const facts = el('dl', { class: 'credits-line' });
+  const add = (k, v) => { if (v) facts.append(el('dt', { text: k }), el('dd', { text: v })); };
+  add('Known for', p.knownFor);
+  add('Born', p.birthday ? fmtDate(p.birthday) + (p.deathday ? '' : ` (age ${age(p.birthday)})`) + (p.placeOfBirth ? ' · ' + p.placeOfBirth : '') : '');
+  add('Died', p.deathday ? `${fmtDate(p.deathday)} (aged ${age(p.birthday, p.deathday)})` : '');
+  add('In your library', `${data.acted.length ? data.acted.length + ' as cast' : ''}${data.acted.length && data.directed.length ? ', ' : ''}${data.directed.length ? data.directed.length + ' as director' : ''}`);
+  const bio = el('p', { class: 'bio clamp', text: p.bio });
+  const more = p.bio.length > 600 ? el('button', { text: 'Read more', onclick: () => { bio.classList.remove('clamp'); more.remove(); } }) : null;
+  const sections = [el('section', { class: 'person-head' },
+    el('div', { class: 'face' }, p.photo ? el('img', { src: p.photo, alt: '' }) : initials(p.name)),
+    el('div', {}, el('h1', { text: p.name }), facts, p.bio ? el('div', { style: 'margin-top:16px' }, bio, more) : null,
+      el('div', { class: 'inline', style: 'margin-top:16px' },
+        p.tmdbId ? el('a', { class: 'btn', href: `https://www.themoviedb.org/person/${p.tmdbId}`, target: '_blank', rel: 'noopener noreferrer', text: 'TMDB ↗' }) : null,
+        p.imdbId ? el('a', { class: 'btn', href: `https://www.imdb.com/name/${encodeURIComponent(p.imdbId)}/`, target: '_blank', rel: 'noopener noreferrer', text: 'IMDb ↗' }) : null)))];
+  if (data.directed.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'Directed' })),
+    el('div', { class: 'grid' }, data.directed.map((m) => movieCard(m)))));
+  if (data.acted.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'Appears in' })),
+    el('div', { class: 'grid' }, data.acted.map((m) => movieCard(m, { sub: [m.year, m.character].filter(Boolean).join(' · ') })))));
+  $('#main').replaceChildren(...sections);
+})();
+</script>
+</body>
+</html>

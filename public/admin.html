@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <h1 class="serif" style="font-size:44px;margin-top:10px">Admin</h1>
+  <div class="admin-grid">
+    <section class="panel">
+      <h2>Library</h2>
+      <div class="inline" style="gap:30px;margin:10px 0 6px">
+        <div><div class="stat" id="stMovies">0</div><div class="muted small">movies</div></div>
+        <div><div class="stat" id="stMatched">0</div><div class="muted small">with details</div></div>
+        <div><div class="stat" id="stUnmatched">0</div><div class="muted small">missing details</div></div>
+      </div>
+      <p class="small muted" id="work"></p>
+      <p class="small" id="ffmpeg"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Movie details from TMDB</h2>
+      <p class="small muted">Posters, backdrops, plots, genres, cast and crew come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">The Movie Database</a>. Make a free account, open <b>Settings → API</b>, and paste the <b>API key</b> or <b>API Read Access Token</b> here. It stays on this server.</p>
+      <form class="inline" id="keyForm"><input id="key" type="password" autocomplete="off" placeholder="TMDB key"><button class="primary">Save</button></form>
+      <p class="small" id="keyState"></p>
+      <label class="check"><input type="checkbox" id="autoMatch"> Look new movies up automatically</label>
+      <div class="inline" style="margin-top:12px"><button id="matchAll">Find details for every movie missing them</button></div>
+      <p class="small muted" style="margin-top:10px">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Library folders</h2>
+      <p class="small muted">Folders of movies on this server PC, such as <code>D:\Movies</code>. Firefly finds every film inside (subfolders too), leaves the files where they are, and keeps up as you add or remove them. Name files like <code>Heat (1995).mkv</code> or put them in a folder named that way for the best matches. Subtitles next to a film (<code>Heat (1995).en.srt</code>) are picked up too.</p>
+      <div id="folders" style="display:grid;gap:8px;margin-top:10px"></div>
+      <form class="inline" id="folderForm" style="margin-top:8px"><input id="folder" placeholder="Full path to a folder"><button>Add folder</button></form>
+      <label>Look for changes</label>
+      <select id="scanMinutes"><option value="15">Every 15 minutes</option><option value="60">Every hour</option><option value="360">Every 6 hours</option><option value="1440">Once a day</option><option value="0">Only when I click Scan now</option></select>
+      <div class="inline" style="margin-top:12px"><button id="scanNow" class="primary">Scan now</button><button id="unhide" hidden>Bring back removed movies</button></div>
+      <p class="small muted" id="scanState"></p>
+    </section>
+
+    <section class="panel">
+      <h2>People</h2>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="allowSignup"> Anyone can create an account</label>
+      <table style="margin-top:12px"><thead><tr><th>User</th><th>Movies</th><th>Role</th><th></th></tr></thead><tbody id="users"></tbody></table>
+      <form id="userForm" style="margin-top:14px">
+        <div class="inline"><input name="username" placeholder="New username" required autocomplete="off"><input name="password" type="password" placeholder="Password" required autocomplete="new-password"></div>
+        <div class="inline" style="margin-top:8px"><label class="check" style="margin:0"><input type="checkbox" name="isAdmin"> Admin</label><div class="spacer"></div><button class="primary">Add user</button></div>
+      </form>
+    </section>
+  </div>
+</main>
+<script src="/static/app.js"></script>
+<script>
+(async () => {
+  const { me } = await topbar('', { search: false });
+  let s;
+  const call = async (method, url, body) => { try { s = await api(method, url, body); render(); return true; } catch (e) { toast(e.message, 5000); return false; } };
+  function render() {
+    const st = s.stats;
+    $('#stMovies').textContent = st.movies; $('#stMatched').textContent = st.matched; $('#stUnmatched').textContent = st.unmatched;
+    $('#work').textContent = [st.queue ? `Preparing ${st.queue} file${st.queue > 1 ? 's' : ''} (stills, running time, browser copies)…` : '', st.matching ? `Looking up ${st.matching} on TMDB…` : ''].filter(Boolean).join(' ');
+    $('#ffmpeg').textContent = s.ffmpeg ? '✓ ffmpeg found: stills, running times, embedded subtitles and browser copies of MKV / AVI / MOV are handled.' : '✗ ffmpeg isn’t installed. MP4 and WebM still play; install ffmpeg (winget install ffmpeg) for MKV and more.';
+    $('#ffmpeg').style.color = s.ffmpeg ? 'var(--ok)' : 'var(--accent)';
+    $('#keyState').textContent = s.settings.tmdbKeySet ? '✓ A key is saved.' : 'No key yet: movies show their file name and a still until you add one.';
+    $('#keyState').style.color = s.settings.tmdbKeySet ? 'var(--ok)' : '';
+    $('#autoMatch').checked = s.settings.autoMatch;
+    $('#matchAll').disabled = !s.settings.tmdbKeySet || !st.unmatched;
+    $('#allowSignup').checked = s.settings.allowSignup;
+    $('#scanMinutes').value = String(s.settings.scanMinutes);
+    $('#unhide').hidden = !s.settings.hiddenCount;
+    $('#unhide').textContent = `Bring back ${s.settings.hiddenCount} removed movie${s.settings.hiddenCount === 1 ? '' : 's'}`;
+    $('#folders').replaceChildren(...s.settings.folders.map((f) => el('div', { class: 'inline' }, el('code', { style: 'flex:1', text: f }),
+      el('button', { text: 'Remove', onclick: () => { if (confirm(`Stop watching ${f}? Its movies leave the library; the files stay where they are.`)) call('PATCH', '/api/admin/settings', { folders: s.settings.folders.filter((x) => x !== f) }); } }))));
+    if (!s.settings.folders.length) $('#folders').append(el('p', { class: 'muted small', text: 'No folders yet.' }));
+    const sc = s.scan;
+    $('#scanState').textContent = sc.running ? 'Scanning…' : sc.lastAt ? `Last scan ${new Date(sc.lastAt).toLocaleString()}: ${sc.found} files, ${sc.added} new, ${sc.removed} gone.${sc.errors.length ? ' Problems: ' + sc.errors.join('; ') : ''}` : '';
+    $('#scanNow').disabled = sc.running || !s.settings.folders.length;
+    $('#users').replaceChildren(...s.users.map((u) => el('tr', {},
+      el('td', {}, u.username, u.id === me.user.id ? el('span', { class: 'muted', text: ' (you)' }) : null),
+      el('td', { text: u.movies }),
+      el('td', {}, el('select', { onchange: (e) => call('PATCH', '/api/admin/users/' + u.id, { isAdmin: e.target.value === 'admin' }) },
+        el('option', { value: 'user', text: 'Viewer', selected: !u.isAdmin }), el('option', { value: 'admin', text: 'Admin', selected: u.isAdmin }))),
+      el('td', { style: 'text-align:right;white-space:nowrap' },
+        el('button', { text: 'Reset password', onclick: () => { const pw = prompt(`New password for ${u.username}`); if (pw) call('PATCH', '/api/admin/users/' + u.id, { password: pw }).then((ok) => ok && toast('Password changed')); } }), ' ',
+        u.id === me.user.id ? null : el('button', { class: 'danger', text: 'Delete', onclick: () => { if (confirm(`Delete ${u.username}? Movies they added stay in the library.`)) call('DELETE', '/api/admin/users/' + u.id); } })))));
+  }
+  $('#keyForm').onsubmit = async (e) => { e.preventDefault(); $('#keyState').textContent = 'Checking the key with TMDB…'; if (await call('PATCH', '/api/admin/settings', { tmdbKey: $('#key').value })) { $('#key').value = ''; toast(s.settings.tmdbKeySet ? 'Key saved' : 'Key removed'); } else render(); };
+  $('#autoMatch').onchange = (e) => call('PATCH', '/api/admin/settings', { autoMatch: e.target.checked });
+  $('#matchAll').onclick = () => call('POST', '/api/admin/match-all');
+  $('#allowSignup').onchange = (e) => call('PATCH', '/api/admin/settings', { allowSignup: e.target.checked });
+  $('#scanMinutes').onchange = (e) => call('PATCH', '/api/admin/settings', { scanMinutes: Number(e.target.value) });
+  $('#folderForm').onsubmit = async (e) => { e.preventDefault(); if (await call('PATCH', '/api/admin/settings', { folders: [...s.settings.folders, $('#folder').value] })) { $('#folder').value = ''; call('POST', '/api/admin/scan'); } };
+  $('#scanNow').onclick = () => call('POST', '/api/admin/scan');
+  $('#unhide').onclick = () => call('POST', '/api/admin/unhide');
+  $('#userForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (await call('POST', '/api/admin/users', { username: f.username.value.trim(), password: f.password.value, isAdmin: f.isAdmin.checked })) { f.reset(); toast('User added'); }
+  };
+  s = await api('GET', '/api/admin');
+  render();
+  setInterval(async () => { if (document.hidden) return; try { s = await api('GET', '/api/admin'); render(); } catch (_) {} }, 4000);
+})();
+</script>
+</body>
+</html>

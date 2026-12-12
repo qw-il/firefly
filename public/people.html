@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People · Firefly</title>
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="/static/logo.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <section class="section">
+    <div class="section-head"><h2 style="font-family:var(--serif);font-weight:400;font-size:44px">People</h2><span class="muted small" id="count"></span></div>
+    <div class="toolbar">
+      <div class="chips" id="role">
+        <button class="chip on" data-r="">Everyone</button><button class="chip" data-r="acted">Actors</button><button class="chip" data-r="directed">Directors</button>
+      </div>
+      <div class="spacer"></div>
+      <input id="find" type="search" placeholder="Find someone" style="max-width:240px">
+      <select id="sort" aria-label="Sort"><option value="films">Most films</option><option value="name">Name</option></select>
+    </div>
+    <div class="people-grid" id="grid"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+<script>
+(async () => {
+  await topbar('people', { search: false });
+  const { people } = await api('GET', '/api/people');
+  let role = '';
+  function render() {
+    const q = $('#find').value.trim().toLowerCase();
+    let list = people.filter((p) => (!role || p[role] > 0) && (!q || p.name.toLowerCase().includes(q)));
+    list.sort($('#sort').value === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.films - a.films || (!!b.photo - !!a.photo) || a.name.localeCompare(b.name));
+    $('#count').textContent = list.length + ' people';
+    $('#grid').replaceChildren(...list.slice(0, 600).map((p) => personCard(p, p.films + (p.films === 1 ? ' film' : ' films') + (p.directed && p.acted ? '' : p.directed ? ' · director' : ''))));
+    if (!people.length) $('#grid').append(el('p', { class: 'muted', text: 'Cast and directors appear here once movies have their details filled in.' }));
+  }
+  $$('#role .chip').forEach((b) => (b.onclick = () => { role = b.dataset.r; $$('#role .chip').forEach((x) => x.classList.toggle('on', x === b)); render(); }));
+  $('#find').oninput = render;
+  $('#sort').onchange = render;
+  render();
+})();
+</script>
+</body>
+</html>
