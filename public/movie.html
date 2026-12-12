@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Firefly</title>
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#141414">
 <link rel="icon" href="/static/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -39,19 +39,19 @@
       m.genres.length ? el('span', {}, m.genres.map((g, i) => [i ? ', ' : '', el('a', { href: '/?genre=' + encodeURIComponent(g), text: g })])) : null);
 
     const resume = m.progress && m.progress.t > 30;
-    const listBtn = el('button', { class: 'play-btn', text: m.inList ? '✓ On My List' : '＋ My List', onclick: async () => {
+    const listBtn = el('button', { class: 'btn ghost play-btn', text: m.inList ? '✓ My List' : '+ My List', onclick: async () => {
       const r = await api('PUT', `/api/movies/${m.id}/list`, { on: !m.inList }); m.inList = r.inList;
-      listBtn.textContent = m.inList ? '✓ On My List' : '＋ My List'; toast(m.inList ? 'Added to My List' : 'Removed from My List');
+      listBtn.textContent = m.inList ? '✓ My List' : '+ My List'; toast(m.inList ? 'Added to My List' : 'Removed from My List');
     } });
-    const watchedBtn = el('button', { class: 'play-btn', text: m.watched ? '✓ Watched' : 'Mark watched', onclick: async () => {
+    const watchedBtn = el('button', { class: 'btn ghost play-btn', text: m.watched ? '✓ Watched' : 'Mark watched', onclick: async () => {
       const r = await api('PUT', `/api/movies/${m.id}/watched`, { on: !m.watched }); m.watched = r.watched;
       if (m.watched) m.progress = null; render();
     } });
     const actions = el('div', { class: 'actions' },
-      el('a', { class: 'btn primary play-btn', href: `/watch/${m.id}`, text: resume ? `▶ Resume from ${fmtTime(m.progress.t)}` : '▶ Play' }),
-      resume ? el('a', { class: 'btn play-btn', href: `/watch/${m.id}?t=0`, text: 'Start over' }) : null,
+      el('a', { class: 'btn play play-btn', href: `/watch/${m.id}`, text: resume ? `Resume · ${fmtTime(m.progress.t)}` : 'Play' }),
+      resume ? el('a', { class: 'btn ghost play-btn', href: `/watch/${m.id}?t=0`, text: 'Start over' }) : null,
       listBtn, watchedBtn,
-      m.trailer ? el('a', { class: 'btn play-btn', href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.trailer), target: '_blank', rel: 'noopener noreferrer', text: 'Trailer ↗' }) : null);
+      m.trailer ? el('a', { class: 'btn ghost play-btn', href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.trailer), target: '_blank', rel: 'noopener noreferrer', text: 'Trailer' }) : null);
 
     const credits = el('dl', { class: 'credits-line' });
     const addCredit = (label, names, link = true) => {
@@ -78,11 +78,11 @@
     const sections = [head];
     const people = [...m.directorsFull.map((p) => ({ ...p, role: 'Director' })), ...m.cast.map((c) => ({ ...c, role: c.character }))];
     if (people.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'Cast & crew' })),
-      el('div', { class: 'people-row' }, people.slice(0, 30).map((p) => personCard(p, p.role)))));
+      cardRow(el('div', { class: 'people-row' }, people.slice(0, 30).map((p) => personCard(p, p.role))))));
     if (data.collection.length > 1) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: m.collection.name })),
-      el('div', { class: 'row' }, data.collection.map((x) => movieCard(x)))));
+      cardRow(el('div', { class: 'row' }, data.collection.map((x) => movieCard(x))))));
     if (data.similar.length) sections.push(el('section', { class: 'section' }, el('div', { class: 'section-head' }, el('h2', { text: 'More like this' })),
-      el('div', { class: 'row' }, data.similar.map((x) => movieCard(x)))));
+      cardRow(el('div', { class: 'row' }, data.similar.map((x) => movieCard(x))))));
     sections.push(details(m));
     $('#main').replaceChildren(...sections);
   }

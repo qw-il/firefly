@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin · Firefly</title>
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#141414">
 <link rel="icon" href="/static/logo.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <main>
-  <h1 class="serif" style="font-size:44px;margin-top:10px">Admin</h1>
+  <h1 class="page-title">Admin</h1>
   <div class="admin-grid">
     <section class="panel">
       <h2>Library</h2>
@@ -86,7 +86,7 @@
       el('td', { text: u.movies }),
       el('td', {}, el('select', { onchange: (e) => call('PATCH', '/api/admin/users/' + u.id, { isAdmin: e.target.value === 'admin' }) },
         el('option', { value: 'user', text: 'Viewer', selected: !u.isAdmin }), el('option', { value: 'admin', text: 'Admin', selected: u.isAdmin }))),
-      el('td', { style: 'text-align:right;white-space:nowrap' },
+      el('td', { class: 'user-actions' },
         el('button', { text: 'Reset password', onclick: () => { const pw = prompt(`New password for ${u.username}`); if (pw) call('PATCH', '/api/admin/users/' + u.id, { password: pw }).then((ok) => ok && toast('Password changed')); } }), ' ',
         u.id === me.user.id ? null : el('button', { class: 'danger', text: 'Delete', onclick: () => { if (confirm(`Delete ${u.username}? Movies they added stay in the library.`)) call('DELETE', '/api/admin/users/' + u.id); } })))));
   }

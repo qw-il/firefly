@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Firefly</title>
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#141414">
 <link rel="icon" href="/static/logo.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -19,8 +19,8 @@
     <div class="meta" id="heroMeta"></div>
     <p id="heroText"></p>
     <div class="actions">
-      <a class="btn primary play-btn" id="heroPlay">▶ Play</a>
-      <a class="btn play-btn" id="heroMore">More info</a>
+      <a class="btn play play-btn" id="heroPlay">Play</a>
+      <a class="btn ghost play-btn" id="heroMore">More info</a>
     </div>
   </div>
 </section>
@@ -79,9 +79,11 @@
   }
   function row(title, list, opts = {}) {
     if (!list.length) return null;
+    const scroller = el('div', { class: 'row' + (opts.wide ? ' wide' : '') + (opts.rank ? ' ranked' : '') },
+      list.map((m, i) => movieCard(m, { ...opts, rank: opts.rank ? i + 1 : 0 })));
     return el('section', { class: 'section' },
       el('div', { class: 'section-head' }, el('h2', { text: title }), opts.note ? el('span', { class: 'muted small', text: opts.note }) : null),
-      el('div', { class: 'row' + (opts.wide ? ' wide' : '') }, list.map((m) => movieCard(m, opts))));
+      cardRow(scroller));
   }
   function hero(list) {
     const pool = list.filter((m) => m.backdrop && m.overview);
@@ -96,11 +98,19 @@
     img.onload = () => { bg.style.backgroundImage = `url("${m.backdrop}")`; bg.classList.add('in'); };
     img.src = m.backdrop;
     $('#heroTitle').textContent = m.title;
-    $('#heroMeta').textContent = [m.year, runtimeOf(m), m.genres.slice(0, 3).join(', '), m.rating ? '★ ' + m.rating.toFixed(1) : ''].filter(Boolean).join('  ·  ');
-    $('#heroText').textContent = m.tagline && m.overview.length > 300 ? m.tagline : m.overview;
+    const bits = [
+      m.rating ? el('span', { class: 'score', text: '★ ' + m.rating.toFixed(1) }) : null,
+      m.year ? el('span', { text: String(m.year) }) : null,
+      m.certification ? el('span', { class: 'cert', text: m.certification }) : null,
+      runtimeOf(m) ? el('span', { text: runtimeOf(m) }) : null,
+      quality(m.height) ? el('span', { class: 'cert', text: quality(m.height) }) : null,
+      m.genres.slice(0, 3).join(', ') ? el('span', { text: m.genres.slice(0, 3).join(', ') }) : null,
+    ].filter(Boolean);
+    $('#heroMeta').replaceChildren(...bits.flatMap((n, i) => i ? [el('span', { class: 'sep', 'aria-hidden': 'true', text: '·' }), n] : [n]));
+    $('#heroText').textContent = m.overview || m.tagline || '';
     $('#heroKicker').textContent = m.progress ? 'Continue watching' : m.inList ? 'From your list' : 'Tonight’s pick';
     $('#heroPlay').href = '/watch/' + m.id;
-    $('#heroPlay').textContent = m.progress ? '▶ Resume' : '▶ Play';
+    $('#heroPlay').textContent = m.progress ? 'Resume' : 'Play';
     $('#heroMore').href = '/movie/' + m.id;
   }
   function render() {
@@ -116,12 +126,13 @@
       const cont = movies.filter((m) => m.progress).sort((a, b) => b.progress.at - a.progress.at);
       const list = movies.filter((m) => m.inList);
       const recent = [...movies].sort((a, b) => (b.addedAt || '').localeCompare(a.addedAt || '')).slice(0, 18);
+      const top10 = movies.filter((m) => m.rating).sort((a, b) => b.rating - a.rating).slice(0, 10);
       const top = movies.filter((m) => m.rating >= 7.5).sort((a, b) => b.rating - a.rating).slice(0, 18);
       rows.append(...[
         row('Continue watching', cont, { wide: true }),
         row('My List', list),
+        top10.length >= 5 ? row('Top 10', top10, { rank: true }) : (top.length >= 4 ? row('Highly rated', top) : null),
         row('Recently added', recent),
-        top.length >= 4 ? row('Highly rated', top) : null,
       ].filter(Boolean));
       // a couple of genre rows, the biggest genres first
       const counts = genres.map((g) => [g, movies.filter((m) => m.genres.includes(g))]).filter(([, l]) => l.length >= 4).sort((a, b) => b[1].length - a[1].length).slice(0, 4);
