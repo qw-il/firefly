@@ -574,7 +574,7 @@ function startSession(res, user) {
 route('GET', '/login', (req, res) => (req.user ? redirect(res, '/') : page('login.html')(req, res)), { public: true });
 route('GET', '/sw.js', (req, res) => serveFile(req, res, path.join(PUBLIC_DIR, 'static', 'sw.js'), STATIC_MIME['.js'], { 'Cache-Control': 'no-cache' }), { public: true });
 route('GET', '/manifest.webmanifest', (req, res) => send(res, 200, JSON.stringify({
-  name: 'Firefly', short_name: 'Firefly', start_url: '/', display: 'standalone', background_color: '#07090d', theme_color: '#07090d',
+  name: 'Firefly', short_name: 'Firefly', start_url: '/', display: 'standalone', background_color: '#141414', theme_color: '#141414',
   icons: [{ src: '/static/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/static/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     { src: '/static/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
 }), { 'Content-Type': 'application/manifest+json' }), { public: true });

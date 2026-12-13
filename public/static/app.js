@@ -67,16 +67,60 @@ function posterBox(m, { wide = false } = {}) {
   return box;
 }
 
-function movieCard(m, { wide = false, sub } = {}) {
+function svgIcon(markup, size = 26) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = markup;
+  return svg;
+}
+const ICON_SEARCH = '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.2 16.2 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+const ICON_CHEV_L = '<path d="M14.5 5 8 12l6.5 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+const ICON_CHEV_R = '<path d="M9.5 5 16 12l-6.5 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+
+function movieCard(m, { wide = false, sub, rank = 0 } = {}) {
   const box = posterBox(m, { wide });
   if (m.watched) box.append(el('span', { class: 'watched-tick', title: 'Watched', text: '✓' }));
-  if (m.rating && !wide) box.append(el('span', { class: 'badge star', text: '★ ' + m.rating.toFixed(1) }));
   if (wide && m.progress) box.append(el('span', { class: 'badge', text: fmtTime(Math.max(0, m.progress.d - m.progress.t)) + ' left' }));
   if (m.progress && m.progress.d) box.append(el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, (m.progress.t / m.progress.d) * 100)}%` })));
-  return el('a', { class: 'card' + (wide ? ' wide' : ''), href: '/movie/' + m.id, title: m.title + (m.year ? ` (${m.year})` : '') },
-    box,
+  const subText = sub != null ? sub : [m.year, m.rating ? '★ ' + m.rating.toFixed(1) : '', runtimeOf(m)].filter(Boolean).join(' · ');
+  const cap = el('div', { class: 'cap' },
     el('div', { class: 't', text: m.title }),
-    el('div', { class: 's', text: sub != null ? sub : [m.year, runtimeOf(m)].filter(Boolean).join(' · ') }));
+    wide ? null : el('div', { class: 's', text: subText }));
+  if (wide) box.append(cap);
+  return el('a', { class: 'card' + (wide ? ' wide' : '') + (rank ? ' ranked' : ''), href: '/movie/' + m.id, title: m.title + (m.year ? ` (${m.year})` : '') },
+    rank ? el('span', { class: 'rank-num', text: String(rank), 'aria-hidden': 'true' }) : null,
+    box,
+    wide ? null : cap);
+}
+
+// A sideways rail with previous / next buttons. `scroller` is the overflowing row.
+const rails = [];
+let railsWatching = false;
+function syncRails() {
+  for (let i = rails.length - 1; i >= 0; i--) {
+    const rail = rails[i];
+    if (!rail.el.isConnected) { rails.splice(i, 1); continue; }
+    const max = rail.el.scrollWidth - rail.el.clientWidth;
+    rail.left.hidden = rail.el.scrollLeft <= 8;
+    rail.right.hidden = max <= 8 || rail.el.scrollLeft >= max - 8;
+  }
+}
+function cardRow(scroller) {
+  const left = el('button', { class: 'row-arrow left', type: 'button', 'aria-label': 'Previous', hidden: true });
+  const right = el('button', { class: 'row-arrow right', type: 'button', 'aria-label': 'Next', hidden: true });
+  left.append(svgIcon(ICON_CHEV_L, 32));
+  right.append(svgIcon(ICON_CHEV_R, 32));
+  const by = () => Math.round(scroller.clientWidth * 0.86);
+  left.onclick = () => scroller.scrollBy({ left: -by(), behavior: 'smooth' });
+  right.onclick = () => scroller.scrollBy({ left: by(), behavior: 'smooth' });
+  rails.push({ el: scroller, left, right });
+  scroller.addEventListener('scroll', syncRails, { passive: true });
+  if (!railsWatching) { railsWatching = true; addEventListener('resize', syncRails); }
+  requestAnimationFrame(syncRails);
+  return el('div', { class: 'row-wrap' }, left, scroller, right);
 }
 
 function personCard(p, sub) {
@@ -92,13 +136,22 @@ async function topbar(active, { search = true } = {}) {
   const me = await api('GET', '/api/me');
   ME = me;
   const q = new URLSearchParams(location.search).get('q') || '';
-  const input = search ? el('input', { class: 'search', type: 'search', placeholder: 'Search movies, people, genres', value: q, 'aria-label': 'Search' }) : null;
+  const input = search ? el('input', { class: 'search', type: 'search', placeholder: 'Titles, people, genres', value: q, 'aria-label': 'Search' }) : null;
+  const searchWrap = input ? el('div', { class: 'search-wrap' + (q ? ' open' : '') }) : null;
   if (input) {
+    const openSearch = () => { searchWrap.classList.add('open'); input.focus(); };
+    const btn = el('button', { class: 'search-btn', type: 'button', 'aria-label': 'Search', onclick: openSearch });
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.append(svgIcon(ICON_SEARCH, 22));
+    searchWrap.append(btn, input);
+    input.addEventListener('focus', () => searchWrap.classList.add('open'));
+    input.addEventListener('blur', () => { if (!input.value.trim()) searchWrap.classList.remove('open'); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && location.pathname !== '/') location.href = '/?q=' + encodeURIComponent(input.value.trim());
+      if (e.key === 'Escape') { input.value = ''; input.dispatchEvent(new Event('input')); input.blur(); }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); input.focus(); }
+      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(); }
     });
   }
   const menu = el('div', { class: 'menu', hidden: true },
@@ -111,11 +164,20 @@ async function topbar(active, { search = true } = {}) {
   document.addEventListener('click', () => { menu.hidden = true; });
   const links = [['/', 'Home', 'home'], ['/?view=list', 'My List', 'list'], ['/people', 'People', 'people']];
   const bar = el('header', { class: 'topbar' },
-    el('a', { class: 'brand', href: '/' }, el('img', { src: '/static/logo.svg', alt: '' }), 'Firefly'),
+    el('a', { class: 'brand', href: '/' }, el('img', { src: '/static/logo.svg', alt: '' }), el('span', { text: 'Firefly' })),
     el('nav', { class: 'nav' }, links.map(([href, label, key]) => el('a', { href, class: key === active ? 'on' : null, text: label }))),
     el('div', { class: 'spacer' }),
-    input,
+    searchWrap,
     el('div', { class: 'user-menu' }, av, menu));
+  const hero = document.getElementById('hero');
+  const backdrop = document.querySelector('.backdrop');
+  const syncBar = () => {
+    const overArt = ((hero && !hero.hidden) || backdrop) && window.scrollY < 48;
+    bar.classList.toggle('solid', !overArt);
+  };
+  syncBar();
+  addEventListener('scroll', syncBar, { passive: true });
+  if (hero) new MutationObserver(syncBar).observe(hero, { attributes: true, attributeFilter: ['hidden'] });
   document.body.prepend(bar);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   return { me, search: input };
