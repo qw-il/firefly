@@ -9,50 +9,68 @@
 <link rel="stylesheet" href="/static/style.css">
 <style>
   html, body { background: #000; overflow: hidden; height: 100%; }
-  #stage { position: fixed; inset: 0; background: #000; }
+  #stage { position: fixed; inset: 0; background: #000; color: #fff; }
   video { width: 100%; height: 100%; display: block; background: #000; }
   .ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; transition: opacity .35s var(--ease); pointer-events: none; }
   .ui > * { pointer-events: auto; }
   #stage.idle .ui { opacity: 0; }
   #stage.idle { cursor: none; }
-  .top { display: flex; align-items: center; gap: 14px; padding: 18px 24px 60px; background: linear-gradient(rgba(0,0,0,.75), transparent); }
-  .top h1 { font-weight: 700; font-size: 22px; letter-spacing: -0.03em; }
-  .top .back { font-size: 22px; width: 44px; height: 44px; border-radius: 50%; padding: 0; background: rgba(0,0,0,.4); }
-  .bottom { padding: 60px 24px 18px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
-  .seek { position: relative; height: 18px; cursor: pointer; display: flex; align-items: center; touch-action: none; }
-  .seek .track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); transition: height .15s; }
-  .seek:hover .track { height: 7px; }
-  .seek .buf, .seek .done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
-  .seek .buf { background: rgba(255,255,255,.3); }
+  .top { display: flex; align-items: center; gap: 8px; padding: 16px 3vw 72px; background: linear-gradient(rgba(0,0,0,.72), transparent); }
+  .top h1 { font-weight: 700; font-size: 20px; letter-spacing: -0.03em; line-height: 1.15; }
+  .top .subline { color: #d4d4d4; margin-top: 2px; }
+  .top .back, .controls button, .big {
+    color: #fff; background: transparent; border: 0; padding: 0; border-radius: 50%;
+  }
+  .top .back { width: 44px; height: 44px; flex: none; }
+  .top .back:hover, .controls button:hover { background: rgba(255,255,255,.14); }
+  .top .back:active, .controls button:active, .big:active { transform: none; }
+  .top .back svg, .controls button svg, .big svg { display: block; }
+  .bottom { padding: 72px 3vw 22px; background: linear-gradient(transparent, rgba(0,0,0,.88) 42%); }
+  .seek { position: relative; height: 22px; cursor: pointer; display: flex; align-items: center; touch-action: none; }
+  .seek .track { position: absolute; left: 0; right: 0; top: 50%; height: 3px; border-radius: 2px; background: rgba(255,255,255,.28); transform: translateY(-50%); transition: height .15s var(--ease); }
+  .seek:hover .track, .seek.dragging .track { height: 6px; }
+  .seek .buf, .seek .done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+  .seek .buf { background: rgba(255,255,255,.35); }
   .seek .done { background: var(--accent); }
-  .seek .knob { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
-  .seek .tip { position: absolute; bottom: 22px; transform: translateX(-50%); background: rgba(0,0,0,.85); padding: 3px 8px; border-radius: 6px; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
-  .controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  .controls button { background: none; border: 0; padding: 8px 10px; font-size: 18px; border-radius: 8px; min-width: 42px; }
-  .controls button:hover { background: rgba(255,255,255,.1); }
-  .time { font-variant-numeric: tabular-nums; font-size: 14px; color: #ddd; margin-left: 6px; }
-  .vol { width: 90px; accent-color: var(--accent); padding: 0; border: 0; background: none; }
-  .pop { position: absolute; right: 24px; bottom: 90px; background: rgba(16, 20, 27, .96); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px; min-width: 250px; max-height: 60vh; overflow: auto; }
-  .pop h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 8px 8px 6px; }
-  .pop .opt { display: flex; width: 100%; justify-content: flex-start; border: 0; background: none; padding: 7px 10px; font-weight: 450; border-radius: 8px; }
-  .pop .opt:hover { background: rgba(255,255,255,.07); }
+  .seek .knob { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); opacity: 0; transition: opacity .15s; box-shadow: 0 0 0 4px rgba(244,117,33,.25); }
+  .seek:hover .knob, .seek:focus-visible .knob, .seek.dragging .knob { opacity: 1; }
+  .seek .tip { position: absolute; bottom: 24px; transform: translateX(-50%); background: #fff; color: #141414; padding: 3px 8px; border-radius: 4px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .controls { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+  .controls button { width: 42px; height: 42px; min-width: 42px; }
+  .time { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 500; color: #fff; margin: 0 10px 0 8px; }
+  .vol { width: 92px; height: 4px; margin-right: 8px; accent-color: #fff; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .vol:focus { outline: none; border: 0; box-shadow: none; }
+  .pop { position: absolute; right: 3vw; bottom: 92px; background: rgba(20,20,20,.97); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 8px; min-width: 260px; max-height: 60vh; overflow: auto; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .pop h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: #a3a3a3; margin: 10px 8px 6px; font-weight: 700; }
+  .pop .opt { display: flex; width: 100%; justify-content: flex-start; border: 0; background: none; padding: 8px 10px; font-weight: 550; border-radius: 4px; color: #fff; }
+  .pop .opt:hover { background: rgba(255,255,255,.08); }
   .pop .opt.on::before { content: "✓"; color: var(--accent); margin-right: 8px; }
   .pop .opt:not(.on) { padding-left: 28px; }
   .pop .stepper { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
-  .pop .stepper button { padding: 4px 10px; }
-  .pop .stepper span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
-  .big { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 86px; height: 86px; border-radius: 50%; font-size: 34px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(6px); }
-  .big:hover { background: rgba(0,0,0,.65); }
-  .flash { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 8px 16px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .pop .stepper button { width: 32px; height: 32px; min-width: 32px; padding: 0; border-radius: 4px; background: rgba(255,255,255,.08); color: #fff; }
+  .pop .stepper button:hover { background: rgba(255,255,255,.16); }
+  .pop .stepper span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .big { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 84px; height: 84px; background: rgba(20,20,20,.45); border: 0; backdrop-filter: blur(8px); }
+  .big:hover { background: rgba(20,20,20,.62); }
+  .big:active { transform: translate(-50%, -50%); }
+  .big svg { margin-left: 4px; }
+  .flash { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); background: rgba(20,20,20,.88); padding: 8px 14px; border-radius: 4px; font-size: 14px; font-weight: 650; opacity: 0; transition: opacity .25s; pointer-events: none; }
   .flash.in { opacity: 1; }
-  .spinner { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin 1s linear infinite; pointer-events: none; }
+  .spinner { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--accent); animation: spin 1s linear infinite; pointer-events: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .endcard { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.75); text-align: center; }
-  .endcard h2 { font-weight: 800; font-size: 36px; letter-spacing: -0.04em; margin-bottom: 18px; }
-  .problem { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; }
-  .problem p { max-width: 520px; color: #ccc; }
-  video::cue { font-size: var(--cue-size, 100%); background: rgba(0,0,0,.55); font-family: Inter, system-ui, sans-serif; }
-  @media (max-width: 640px) { .vol, .hide-sm { display: none; } .top h1 { font-size: 20px; } .controls button { padding: 6px; min-width: 36px; } }
+  .endcard { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.78); text-align: center; padding: 24px; }
+  .endcard h2 { font-weight: 800; font-size: clamp(32px, 4vw, 48px); letter-spacing: -0.045em; margin: 8px 0 20px; }
+  .problem { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 30px; background: #141414; }
+  .problem h2 { font-weight: 800; letter-spacing: -0.04em; font-size: 32px; margin-bottom: 8px; }
+  .problem p { max-width: 520px; color: #d4d4d4; }
+  video::cue { font-size: var(--cue-size, 100%); background: rgba(0,0,0,.6); font-family: Inter, system-ui, sans-serif; }
+  @media (max-width: 640px) {
+    .vol, .hide-sm { display: none; }
+    .top, .bottom { padding-left: 12px; padding-right: 12px; }
+    .top h1 { font-size: 17px; }
+    .controls button, .top .back { width: 40px; height: 40px; min-width: 40px; }
+    .pop { right: 12px; left: 12px; min-width: 0; }
+  }
 </style>
 </head>
 <body>
@@ -60,11 +78,11 @@
   <video id="v" playsinline preload="metadata"></video>
   <div class="spinner" id="spin" hidden></div>
   <div class="flash" id="flash"></div>
-  <button class="big" id="big" aria-label="Play" hidden>▶</button>
+  <button class="big" id="big" aria-label="Play" hidden></button>
   <div class="ui" id="ui">
     <div class="top">
       <button class="back" id="back" aria-label="Back">←</button>
-      <div><h1 id="title"></h1><div class="muted small" id="sub"></div></div>
+      <div><h1 id="title"></h1><div class="small subline" id="sub"></div></div>
     </div>
     <div class="bottom">
       <div class="seek" id="seek" role="slider" aria-label="Seek" tabindex="0">
@@ -73,16 +91,16 @@
         <div class="tip" id="tip" hidden></div>
       </div>
       <div class="controls">
-        <button id="play" aria-label="Play">▶</button>
-        <button id="rew" aria-label="Back 10 seconds" class="hide-sm">↺10</button>
-        <button id="fwd" aria-label="Forward 10 seconds" class="hide-sm">10↻</button>
-        <button id="mute" aria-label="Mute">🔊</button>
+        <button id="play" aria-label="Play"></button>
+        <button id="rew" aria-label="Back 10 seconds" class="hide-sm"></button>
+        <button id="fwd" aria-label="Forward 10 seconds" class="hide-sm"></button>
+        <button id="mute" aria-label="Mute"></button>
         <input type="range" class="vol" id="vol" min="0" max="1" step="0.05" aria-label="Volume">
         <span class="time" id="time">0:00 / 0:00</span>
         <div class="spacer"></div>
-        <button id="ccBtn" aria-label="Subtitles and settings">CC</button>
-        <button id="pip" aria-label="Picture in picture" class="hide-sm">⧉</button>
-        <button id="fs" aria-label="Full screen">⛶</button>
+        <button id="ccBtn" aria-label="Subtitles and settings"></button>
+        <button id="pip" aria-label="Picture in picture" class="hide-sm"></button>
+        <button id="fs" aria-label="Full screen"></button>
       </div>
     </div>
   </div>
@@ -91,6 +109,34 @@
 <script src="/static/app.js"></script>
 <script>
 (async () => {
+  const ICON = {
+    play: '<path fill="currentColor" d="M8 5.1v13.8l11.4-6.9L8 5.1z"/>',
+    pause: '<path fill="currentColor" d="M6 4.8h3.4v14.4H6zm8.6 0H18v14.4h-3.4z"/>',
+    back: '<path d="M14.6 5 8 12l6.6 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    rew: '<path d="M16.8 8.2A6.6 6.6 0 1 0 8.2 6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path fill="currentColor" d="M4.3 5.2 8.7 4.6 7.6 8.8z"/><text x="12" y="15.4" text-anchor="middle" font-size="7.4" font-weight="700" fill="currentColor" font-family="Inter,system-ui,sans-serif">10</text>',
+    fwd: '<path d="M7.2 8.2A6.6 6.6 0 1 1 15.8 6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path fill="currentColor" d="M19.7 5.2 15.3 4.6 16.4 8.8z"/><text x="12" y="15.4" text-anchor="middle" font-size="7.4" font-weight="700" fill="currentColor" font-family="Inter,system-ui,sans-serif">10</text>',
+    vol: '<path fill="currentColor" d="M3.5 9.6h3.1L11.2 5.8v12.4L6.6 14.4H3.5z"/><path d="M14.6 9a4 4 0 0 1 0 6M17.2 6.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    volLow: '<path fill="currentColor" d="M3.5 9.6h3.1L11.2 5.8v12.4L6.6 14.4H3.5z"/><path d="M14.6 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    mute: '<path fill="currentColor" d="M3.5 9.6h3.1L11.2 5.8v12.4L6.6 14.4H3.5z"/><path d="m15.2 9.4 4.6 4.6m0-4.6-4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    cc: '<rect x="2.2" y="5.6" width="19.6" height="12.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="12" y="14.8" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" font-family="Inter,system-ui,sans-serif">CC</text>',
+    pip: '<rect x="3" y="4.6" width="18" height="14.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="11.2" y="11.2" width="7.8" height="6" rx="1" fill="currentColor"/>',
+    fs: '<path d="M4.6 9.2V4.6H9.2M14.8 4.6h4.6v4.6M19.4 14.8v4.6h-4.6M9.2 19.4H4.6v-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+    fsExit: '<path d="M9.2 4.6v4.6H4.6M14.8 4.6v4.6h4.6M19.4 14.8h-4.6v4.6M4.6 14.8h4.6v4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+  function paint(node, name, size) {
+    if (!node || node.dataset.icon === name) return;
+    node.dataset.icon = name;
+    node.replaceChildren(svgIcon(ICON[name], size || 24));
+  }
+  paint($('#back'), 'back', 28);
+  paint($('#play'), 'play', 28);
+  paint($('#rew'), 'rew', 26);
+  paint($('#fwd'), 'fwd', 26);
+  paint($('#mute'), 'vol', 24);
+  paint($('#ccBtn'), 'cc', 24);
+  paint($('#pip'), 'pip', 22);
+  paint($('#fs'), 'fs', 22);
+  paint($('#big'), 'play', 36);
   const id = location.pathname.split('/').pop();
   const v = $('#v'), stage = $('#stage');
   let m;
@@ -145,10 +191,13 @@
     for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= t) b = v.buffered.end(i);
     $('#buf').style.width = (d ? (b / d) * 100 : 0) + '%';
     $('#time').textContent = `${fmtTime(t)} / ${fmtTime(d)}`;
-    playBtn.textContent = v.paused ? '▶' : '❚❚';
+    paint(playBtn, v.paused ? 'play' : 'pause', 28);
     playBtn.setAttribute('aria-label', v.paused ? 'Play' : 'Pause');
-    $('#mute').textContent = v.muted || v.volume === 0 ? '🔇' : v.volume < 0.5 ? '🔉' : '🔊';
+    paint($('#mute'), v.muted || v.volume === 0 ? 'mute' : v.volume < 0.5 ? 'volLow' : 'vol', 24);
+    $('#mute').setAttribute('aria-label', v.muted || v.volume === 0 ? 'Unmute' : 'Mute');
     $('#vol').value = v.muted ? 0 : v.volume;
+    $('#big').hidden = !v.paused || v.ended || !!v.error;
+    paint($('#fs'), document.fullscreenElement ? 'fsExit' : 'fs', 22);
   }
   for (const ev of ['timeupdate', 'progress', 'play', 'pause', 'volumechange', 'durationchange']) v.addEventListener(ev, update);
   v.addEventListener('play', () => { $('#big').hidden = true; $('.endcard') && $('.endcard').remove(); });
@@ -175,13 +224,14 @@
   const seek = $('#seek'), tip = $('#tip');
   const at = (e) => { const r = seek.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
   let dragging = false;
-  seek.addEventListener('pointerdown', (e) => { dragging = true; seek.setPointerCapture(e.pointerId); v.currentTime = at(e) * v.duration; });
+  seek.addEventListener('pointerdown', (e) => { dragging = true; seek.classList.add('dragging'); seek.setPointerCapture(e.pointerId); v.currentTime = at(e) * v.duration; });
   seek.addEventListener('pointermove', (e) => {
     const f = at(e);
     tip.hidden = false; tip.style.left = f * 100 + '%'; tip.textContent = fmtTime(f * (v.duration || 0));
     if (dragging) v.currentTime = f * v.duration;
   });
-  seek.addEventListener('pointerup', () => { dragging = false; });
+  seek.addEventListener('pointerup', () => { dragging = false; seek.classList.remove('dragging'); });
+  document.addEventListener('fullscreenchange', update);
   seek.addEventListener('pointerleave', () => { tip.hidden = true; });
 
   // controls hide while watching
@@ -251,11 +301,12 @@
     stage.append(el('div', { class: 'endcard' }, el('div', {},
       el('div', { class: 'kicker', text: 'The end' }), el('h2', { text: m.title }),
       el('div', { class: 'inline', style: 'justify-content:center' },
-        el('a', { class: 'btn primary', href: '/movie/' + m.id, text: 'Back to the movie' }),
-        el('button', { text: 'Watch again', onclick: () => { v.currentTime = 0; tryPlay(); } }),
-        el('a', { class: 'btn', href: '/', text: 'Library' })))));
+        el('button', { class: 'play play-btn', text: 'Watch again', onclick: () => { v.currentTime = 0; tryPlay(); } }),
+        el('a', { class: 'btn ghost play-btn', href: '/movie/' + m.id, text: 'More info' }),
+        el('a', { class: 'btn ghost play-btn', href: '/', text: 'Library' })))));
   });
   v.addEventListener('error', () => {
+    $('#big').hidden = true;
     const why = m.file.copying ? 'Firefly is still making a browser-ready copy of this file. Try again in a little while.'
       : m.file.needsCopy ? 'This browser can’t play this kind of file. Install ffmpeg on the server and Firefly makes a playable copy, or download it and use VLC.'
       : 'The file couldn’t be played. It may be missing, or in a format this browser doesn’t support.';
